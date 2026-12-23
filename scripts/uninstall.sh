@@ -1,7 +1,8 @@
 #!/bin/sh
 # Remove the Rex Browser actions.
 #
-#   sh uninstall.sh
+#   scripts/uninstall.sh
+#   curl -fsSL https://raw.githubusercontent.com/weirdo-adam/rex-browser/master/scripts/uninstall.sh | sh
 #
 # Deletes rex_browser.lua from the Rex config directory and removes the marked
 # `require("rex_browser")` block from init.lua, leaving everything else alone.

@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh -n scripts/install.sh scripts/uninstall.sh scripts/check.sh
+      - run: scripts/check.sh --shell
+
+  lua:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Lua loads inside a Rex config, so this check only runs where rex exists:
+      # it is skipped (not failed) if the runner has no rex.
+      - run: |
+          if command -v rex >/dev/null 2>&1; then
+            scripts/check.sh
+          else
+            echo "rex not available on this runner; skipped"
+          fi

@@ -9,7 +9,28 @@ A small Rex plugin with two actions for the directory you are working in:
 Both are thin wrappers over Rex's built-in capabilities: no binaries, one Lua
 file.
 
-## What it does
+## Install
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/weirdo-adam/rex-browser/master/scripts/install.sh | sh
+```
+
+The script copies `plugin/rex_browser.lua` into `~/.config/rex/`, adds a marked
+`require("rex_browser")` block to `init.lua` (`-- rex-browser` / `-- /rex-browser`)
+and runs `rex config reload`. From a clone, run `scripts/install.sh`; it uses the
+local file.
+
+Uninstall:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/weirdo-adam/rex-browser/master/scripts/uninstall.sh | sh
+```
+
+## Use
+
+- Palette: `File Browser: Open Here`, `File Browser: Reveal in Finder`
+- CLI: `rex do browser_open_pane`, `rex do browser_reveal`,
+  `rex do browser_reveal path=/tmp`
 
 ### File Browser: Open Here
 
@@ -38,30 +59,19 @@ Missing paths walk up to the nearest entry that exists. It only works for paths
 on the local machine: a block that lives on a remote host is refused, since
 that path is not on this disk.
 
-## Install
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/weirdo-adam/rex-browser/master/install.sh | sh
-```
-
-The script copies `rex_browser.lua` into `~/.config/rex/`, adds a marked
-`require("rex_browser")` block to `init.lua` (`-- rex-browser` / `-- /rex-browser`)
-and runs `rex config reload`. From a clone, just run `./install.sh`; it uses the
-local file.
-
-Uninstall:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/weirdo-adam/rex-browser/master/uninstall.sh | sh
-```
-
-## Use
-
-- Palette: `File Browser: Open Here`, `File Browser: Reveal in Finder`
-- CLI: `rex do browser_open_pane`, `rex do browser_reveal`,
-  `rex do browser_reveal path=/tmp`
-
 ## Requirements
 
 - Rex 1.1.0 or newer (uses `session.new_split` with `rex.layout.block`).
 - Reveal in Finder needs macOS (`open -R`).
+
+## Development
+
+```
+scripts/install.sh      # install (from a clone: uses plugin/rex_browser.lua)
+scripts/uninstall.sh    # remove module + init.lua block
+scripts/check.sh        # shell syntax + Lua loads with both actions registered
+```
+
+The module source lives in `plugin/rex_browser.lua` and is copied flat into the
+Rex config directory on install (Rex resolves `require` from that directory).
+See `docs/design.md` for the reasoning and `AGENTS.md` for conventions.
