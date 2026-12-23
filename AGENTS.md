@@ -63,10 +63,10 @@ binary.
   the program cannot be started.
 - **Path resolution prefers block-native data over local disk.** Read the
   terminal's `process.foreground.cwd` first, then `ancestors[].cwd`, then the
-  OSC 7 `pwd`, then a browser's `selected` item; only then fall back to
-  `rex.fs.home_dir()`. This is what makes the same code work when blocks live on
-  another host (a v2 concern) and what makes the action land on the *right*
-  folder when several shells are open.
+  OSC 7 `pwd`, then a browser's `selected` item (only if it still exists, else
+  the browser's `pwd`); only then fall back to `rex.fs.home_dir()`. This is what
+  makes the same code work when blocks live on another host (a v2 concern) and
+  what makes the action land on the *right* folder when several shells are open.
 - **Always validate and walk up.** `rex.fs.stat`/`exists` return `nil`/`false`
   for missing paths. `existing_path`/`resolve_dir` walk up to the nearest
   existing ancestor so a stale cwd never errors.
@@ -111,7 +111,11 @@ binary.
   `ancestors[].cwd`; `block:call("pwd", {})` may report a `file://` URL or `{}`.
 - Browser blocks: `block:call("selected", {})` gives `{items = {{kind, name,
   path, size, mime, modified_at}}}`; `block:call("pwd", {})` can be `{}` until
-  the program reports a directory.
+  the program reports a directory, otherwise `file://<host>/<path>` (host part
+  non-empty on macOS — strip it, don't just drop the `file://` prefix). A
+  browser's selection can be stale (points at a path that no longer exists);
+  `browser_selection` ignores those so `block_dir` falls back to the browser's
+  `pwd`.
 - `server.status` carries `host_id`; `block.host_id` comes from
   `describe_block`.
 - `rex.exec{…}` returns `{ok, code, stdout, stderr}`, or `nil` if the program

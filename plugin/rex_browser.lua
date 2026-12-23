@@ -44,12 +44,30 @@ local function flavor_of(block_id)
   return nil
 end
 
--- The first entry selected in a file browser block, if any.
+-- Convert an OSC 7 style file:// URL (file://host/path, file:///path) into a path.
+local function url_to_path(u)
+  if type(u) ~= "string" or u == "" then return nil end
+  local rest = u:match("^file://(.*)$")
+  if rest == nil then return u end
+  if rest:sub(1, 1) ~= "/" then rest = rest:match("^[^/]*(/.*)$") or "/" end
+  return rest
+end
+
+-- The first entry selected in a file browser block, if it still exists.
+-- A stale selection (the file was moved or renamed) is ignored, so callers fall
+-- back to the directory the browser is actually showing.
 local function browser_selection(block_id)
   if flavor_of(block_id) ~= BROWSER then return nil end
   local ok, sel = pcall(function() return rex.block(block_id):call("selected", {}) end)
   local item = ok and type(sel) == "table" and sel.items and sel.items[1] or nil
-  if item and item.path and item.path ~= "" then return item end
+  if item and item.path and item.path ~= "" and rex.fs.exists(item.path) then return item end
+  return nil
+end
+
+-- The directory a file browser block is showing, from its OSC 7 pwd.
+local function browser_pwd(block_id)
+  local ok, r = pcall(function() return rex.block(block_id):call("pwd", {}) end)
+  if ok and type(r) == "table" then return url_to_path(r.pwd) end
   return nil
 end
 
@@ -68,15 +86,14 @@ local function block_dir(block_id)
       end
     end
     local okp, r = pcall(function() return rex.block(block_id):call("pwd", {}) end)
-    if okp and type(r) == "table" and type(r.pwd) == "string" and r.pwd ~= "" then
-      return (r.pwd:gsub("^file://", ""))
-    end
+    if okp and type(r) == "table" then return url_to_path(r.pwd) end
   elseif flavor == BROWSER then
     local item = browser_selection(block_id)
     if item ~= nil then
       if item.kind == "directory" or is_dir(item.path) then return item.path end
       return dirname(item.path)
     end
+    return browser_pwd(block_id)
   end
   return nil
 end

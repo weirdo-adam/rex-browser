@@ -13,12 +13,19 @@ actions resolve their path from `ctx.block_id`:
 | Block flavor | "Where am I" |
 | --- | --- |
 | `com.superlogical.terminal.*` | `process.foreground.cwd` → first `ancestors[].cwd` → OSC 7 `pwd` |
-| `com.superlogical.fs.browser` | the selected entry → its folder |
+| `com.superlogical.fs.browser` | the selected entry (if it still exists) → the browser's own OSC 7 `pwd` |
 | anything else | `rex.fs.home_dir()` |
 
 `path=` / `value=` overrides everything, expands `~/` and relative paths, and
 is validated. A path that no longer exists walks up to the nearest ancestor
 that does (`existing_path`, `resolve_dir`) — a stale shell cwd never errors.
+
+A file browser's `selected` list can be stale (the entry was moved or renamed
+while the browser stayed parked on the old folder). `browser_selection` only
+returns an item whose path still exists, otherwise `block_dir` falls back to the
+browser's own `pwd` (its OSC 7 report) — the folder actually on screen —
+instead of walking up from a dead path. `url_to_path` turns
+`file://host/path` into `/path`.
 
 Resolution reads block-native state (`block:call("process"|"pwd"|"selected")`)
 rather than running `pwd` locally, so the same code keeps working when a block
@@ -81,7 +88,9 @@ Both return `{dir, block_id}`; on failure `error(msg, 0)`.
 - `rex.session.describe_block{block_id}` → `{block={flavor, host_id, …}, api={…}}`;
   the plain `rex.call("session.describe_block", …)` form returns `{}`.
 - `block:call("process", {})` → `{foreground={cwd=…}, ancestors={{cwd=…}, …}}`.
-- `block:call("pwd", {})` → `{pwd="file://…"}` or `{}` (program may not report).
+- `block:call("pwd", {})` → `{pwd="file://<host>/<path>"}` or `{}`; the host part
+  is not empty on macOS (e.g. `file://MacBook-Pro.local/tmp`), so strip it
+  rather than only the `file://` prefix.
 - `block:call("selected", {})` → `{items={{kind, name, path, …}}}`.
 - `session.new_split` accepts `layout = rex.layout.block{...}` and returns
   `{block_id, split_ids}` (or `block_ids`).

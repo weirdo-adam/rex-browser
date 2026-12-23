@@ -37,7 +37,8 @@ The action anchors to the block that triggered it:
   shell's cwd. An editor or `less` open in that pane can report a different
   cwd than the prompt you see.
 - From a file browser block it uses the **selected entry**: a selected folder
-  opens that folder, a selected file opens its parent.
+  opens that folder, a selected file opens its parent. If the selection no
+  longer exists, it falls back to the folder the browser is showing (its `pwd`).
 - Pass `path=` to bypass resolution entirely:
 
   ```sh
@@ -84,8 +85,10 @@ that it is still placed (`placement: placed`).
 ## Path resolution detail
 
 `path=`/`value=` wins; then the block's selection/directory; then the home
-directory. Missing leaves walk up to the nearest existing ancestor (up to 64
-levels). Relative paths resolve against `rex.fs.home_dir()`.
+directory. A file browser's selection is only used when that path still exists;
+otherwise the browser's own `pwd` (`file://host/path`) is used. Missing leaves
+walk up to the nearest existing ancestor (up to 64 levels). Relative paths
+resolve against `rex.fs.home_dir()`.
 
 ## Install / uninstall
 
