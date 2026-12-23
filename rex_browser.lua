@@ -43,6 +43,15 @@ local function flavor_of(block_id)
   return nil
 end
 
+-- The first entry selected in a file browser block, if any.
+local function browser_selection(block_id)
+  if flavor_of(block_id) ~= BROWSER then return nil end
+  local ok, sel = pcall(function() return rex.block(block_id):call("selected", {}) end)
+  local item = ok and type(sel) == "table" and sel.items and sel.items[1] or nil
+  if item and item.path and item.path ~= "" then return item end
+  return nil
+end
+
 -- Where the calling block is. Returns a path or nil.
 local function block_dir(block_id)
   local flavor = flavor_of(block_id)
@@ -62,14 +71,62 @@ local function block_dir(block_id)
       return (r.pwd:gsub("^file://", ""))
     end
   elseif flavor == BROWSER then
-    local ok, sel = pcall(function() return rex.block(block_id):call("selected", {}) end)
-    local item = ok and type(sel) == "table" and sel.items and sel.items[1] or nil
-    if item and item.path then
+    local item = browser_selection(block_id)
+    if item ~= nil then
       if item.kind == "directory" or is_dir(item.path) then return item.path end
       return dirname(item.path)
     end
   end
   return nil
+end
+
+-- The path the block points at: a terminal's directory, or the exact entry
+-- selected in a file browser (file included).
+local function block_target(block_id)
+  local item = browser_selection(block_id)
+  if item ~= nil then return item.path end
+  return block_dir(block_id)
+end
+
+-- Nearest path that exists, walking up to the parent when the leaf is gone.
+local function existing_path(path)
+  local cur = path
+  for _ = 1, 64 do
+    if cur == nil or cur == "" then break end
+    if rex.fs.exists(cur) then return cur end
+    if cur == "/" then break end
+    cur = dirname(cur)
+  end
+  return nil
+end
+
+-- The path an action should act on: `path=`/`value=` if given (file or folder),
+-- else the block's selected entry or directory, else home.
+local function resolve_target(ctx, args)
+  local block_id = (ctx and ctx.block_id) or rex.block_id
+  local raw = trim(args and (args.path or args.value) or "")
+  if raw ~= "" then
+    return existing_path(expand(raw, rex.fs.home_dir())) or (rex.fs.home_dir() or "/")
+  end
+  local target = block_target(block_id)
+  if target ~= nil then
+    local found = existing_path(target)
+    if found ~= nil then return found end
+  end
+  return rex.fs.home_dir() or "/"
+end
+
+-- The host the action runs on; rex.exec runs on this host, so revealing a path
+-- of a block that lives on another host would point at the wrong disk.
+local function local_host_matches(block_id)
+  if block_id == nil or block_id == "" then return true end
+  local ok, d = pcall(rex.session.describe_block, { block_id = block_id })
+  if not ok or type(d) ~= "table" or not d.block then return true end
+  local host = d.block.host_id
+  if host == nil or host == "" then return true end
+  local ok2, st = pcall(rex.call, "server.status")
+  if not ok2 or type(st) ~= "table" or st.host_id == nil then return true end
+  return host == st.host_id
 end
 
 -- The directory to show: `path=` if given (a file means its folder), else what
@@ -123,5 +180,30 @@ rex.action{
     local bid = r.block_id
     if bid == nil and type(r.block_ids) == "table" then bid = r.block_ids[1] end
     return { dir = dir, block_id = bid }
+  end,
+}
+
+rex.action{
+  name = "browser_reveal",
+  title = "File Browser: Reveal in Finder",
+  description = "Reveal the selected item, or the current directory, in Finder. Pass path=… to reveal another file or folder.",
+  category = "Rex Browser",
+  keywords = "browser file folder directory finder reveal open show path fs",
+  args = { path = "string?", value = "string?" },
+  run = function(ctx, args)
+    local target = resolve_target(ctx, args)
+    local anchor = (ctx and ctx.block_id) or rex.block_id
+    if not local_host_matches(anchor) then
+      error("this block runs on another host; Reveal in Finder only works for local paths", 0)
+    end
+    local r, err = rex.exec{ "open", "-R", target }
+    if r == nil then
+      error(tostring(err or "could not run `open`") .. " (Reveal in Finder needs macOS)", 0)
+    end
+    if not r.ok then
+      local msg = trim(r.stderr or "")
+      error(msg ~= "" and msg or ("could not reveal " .. target), 0)
+    end
+    return { path = target, revealed = true }
   end,
 }

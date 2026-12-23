@@ -1,16 +1,20 @@
 # rex-browser
 
-A small Rex plugin that opens a File Browser pane on the current directory.
+A small Rex plugin with two actions for the directory you are working in:
 
-It is a thin wrapper over Rex's built-in `com.superlogical.fs.browser` flavor:
-no binaries, one Lua file, one action.
+- **File Browser: Open Here** — split a File Browser pane on the current folder.
+- **File Browser: Reveal in Finder** — show the selected item (or the folder) in
+  Finder.
+
+Both are thin wrappers over Rex's built-in capabilities: no binaries, one Lua
+file.
 
 ## What it does
 
-In the command palette: **File Browser: Open Here** (category `Rex Browser`).
+### File Browser: Open Here
 
-It splits a `com.superlogical.fs.browser` pane next to the block the action ran
-in, showing the directory that block is working in:
+Splits a `com.superlogical.fs.browser` pane next to the block the action ran in,
+showing the directory that block is working in:
 
 1. `path=…` / `value=…` if given (a file means its folder; `~` and relative
    paths are expanded),
@@ -20,6 +24,19 @@ in, showing the directory that block is working in:
 4. otherwise the home directory.
 
 If a path no longer exists it walks up to the nearest folder that does.
+
+### File Browser: Reveal in Finder
+
+Runs `open -R` on the path the block points at:
+
+1. `path=…` / `value=…` if given (file or folder),
+2. the exact entry selected in a file browser block (a file stays a file), or
+   the block's directory,
+3. otherwise the home directory.
+
+Missing paths walk up to the nearest entry that exists. It only works for paths
+on the local machine: a block that lives on a remote host is refused, since
+that path is not on this disk.
 
 ## Install
 
@@ -40,9 +57,11 @@ curl -fsSL https://raw.githubusercontent.com/weirdo-adam/rex-browser/master/unin
 
 ## Use
 
-- Palette: `File Browser: Open Here`
-- CLI: `rex do browser_open_pane`, `rex do browser_open_pane path=/tmp`
+- Palette: `File Browser: Open Here`, `File Browser: Reveal in Finder`
+- CLI: `rex do browser_open_pane`, `rex do browser_reveal`,
+  `rex do browser_reveal path=/tmp`
 
 ## Requirements
 
 - Rex 1.1.0 or newer (uses `session.new_split` with `rex.layout.block`).
+- Reveal in Finder needs macOS (`open -R`).
