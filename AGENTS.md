@@ -4,12 +4,10 @@ Notes for anyone (human or agent) working on this repo.
 
 ## What this is
 
-A pure-Lua Rex plugin. Three actions, thin wrappers over capabilities Rex
+A pure-Lua Rex plugin. Two actions, thin wrappers over capabilities Rex
 already has, for the directory the calling block is working in:
 
 - **File Browser: Open Here** — split a `com.superlogical.fs.browser` pane.
-- **File Browser: Open Terminal Here** — split a
-  `com.superlogical.terminal.shell` pane in that directory.
 - **File Browser: Reveal in Finder** — run `open -R` on the path.
 
 No binaries, no UI of its own, one module (`plugin/rex_browser.lua`) copied to
@@ -20,7 +18,7 @@ No binaries, no UI of its own, one module (`plugin/rex_browser.lua`) copied to
 
 | Path | Role |
 | --- | --- |
-| `plugin/rex_browser.lua` | The whole plugin: helpers + the three `rex.action` definitions |
+| `plugin/rex_browser.lua` | The whole plugin: helpers + the two `rex.action` definitions |
 | `scripts/install.sh` | Copy the module, patch `init.lua` (marked block), `rex config reload` |
 | `scripts/uninstall.sh` | Remove the module and the marked block, reload |
 | `scripts/check.sh` | Local checks: shell syntax, then Lua loads under a scratch config |
@@ -74,11 +72,9 @@ binary.
   `rex.exec` on the server host. Compare `describe_block.host_id` with
   `server.status.host_id` and refuse remote blocks instead of revealing a path
   that is not on this disk.
-- **Terminal panes take `options.cwd`, browser panes take
-  `options.working_dir`.** Both are passed to `session.new_split` via
-  `split_pane`; do not assume one key works for both flavors. The native split
-  does not inherit a file browser's folder (it falls back to the session
-  default), which is the whole reason `browser_open_terminal` exists.
+- **Do not add an `Open Terminal Here` action.** Considered and rejected: Rex's
+  native split already covers opening a terminal, and an action that only wraps
+  it is clutter. Keep the action list to things Rex does not already do.
 - **Actions return data, errors are `error(msg, 0)`.** Return a table describing
   what happened (`{dir, block_id}` / `{path, revealed}`); raise with a message a
   user can act on. No prompts, no notifications — that convention belongs to
@@ -99,11 +95,6 @@ binary.
   focus, layout = rex.layout.block{flavor, label, options={working_dir=…}}}` is
   the way to open a placed pane. `session.open_items` opens directories as
   `com.superlogical.viewer.file`, so it is not used for panes.
-- A shell block's start directory comes from `options.cwd`; `options.working_dir`
-  is the browser flavor's key. Verified: shell with `cwd="/tmp"` reports
-  `foreground.cwd == "/private/tmp"`.
-- A native `pane.split` from a file browser pane does **not** inherit the folder
-  the browser shows (it starts in the session default).
 - `rex.session.describe_block{block_id}` returns `{block = {flavor, host_id,
   label, placement, …}, api = …}`. `rex.call("session.describe_block", …)`
   returns `{}` — always use the `rex.session` form (`flavor_of` does).
@@ -148,14 +139,13 @@ binary.
 ## Checks before committing
 
 1. `scripts/check.sh` — shell syntax (+shellcheck when installed) and the Lua
-   module loads with all three actions registered in a scratch config.
+   module loads with both actions registered in a scratch config.
 2. `cmp ~/.config/rex/rex_browser.lua plugin/rex_browser.lua` — installed copy
    matches the repo.
 3. Manual, in a scratch config dir (`REX_CONFIG_DIR=/tmp/… scripts/install.sh`):
    install twice (idempotent), `uninstall` twice (second says nothing to
    uninstall, exit 0), and init.lua keeps hand-written lines.
-4. Live: `rex config reload`, then `rex do browser_open_pane path=/tmp --json`,
-   `rex do browser_open_terminal path=/tmp --json` and
-   `rex do browser_reveal path=/tmp --json`; close any block/split the test
+4. Live: `rex config reload`, then `rex do browser_open_pane path=/tmp --json`
+   and `rex do browser_reveal path=/tmp --json`; close any block/split the test
    created.
 5. `git diff` has no `/Users/…` home paths, tokens, or temp dirs.

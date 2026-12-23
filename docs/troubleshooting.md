@@ -55,21 +55,6 @@ return { fg = p.foreground and p.foreground.cwd,
 ' --json
 ```
 
-## Open Terminal Here starts in the wrong folder or the home directory
-
-`browser_open_terminal` takes the same directory as Open Here. From a File
-Browser block it uses the **selected entry**: a selected folder opens there, a
-selected file opens its parent — so a browser with a file highlighted does not
-land on the folder you are looking at. Pass `path=` to bypass resolution:
-
-```sh
-rex do browser_open_terminal path=/tmp --json
-```
-
-If the new shell shows the home directory, the anchor block reported nothing:
-check `rex block ls --json` for the block id the action was called with, and
-that it is still placed (`placement: placed`).
-
 ## Reveal in Finder does nothing / errors
 
 - **`os.execute` / command not found**: non-macOS host, or a PATH without
@@ -104,6 +89,5 @@ resolve against `rex.fs.home_dir()`.
 
 The two are separate origins. Prompts (`rex.ui.pick`, `rex.ui.input`) only work
 from the palette/key path; this plugin uses none, so both origins should return
-the same shape: `{dir, block_id}` for Open Here / Open Terminal Here, `{path,
-revealed}` for Reveal. If they differ, you are looking at a stale module —
-reload.
+the same shape: `{dir, block_id}` for Open Here, `{path, revealed}` for Reveal.
+If they differ, you are looking at a stale module — reload.

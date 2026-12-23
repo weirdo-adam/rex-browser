@@ -7,7 +7,6 @@
 -- browser's selected entry. `path=` overrides all of it.
 
 local BROWSER = "com.superlogical.fs.browser"
-local SHELL   = "com.superlogical.terminal.shell"
 
 local function trim(s)
   return (tostring(s or "")):gsub("^%s+", ""):gsub("%s+$", "")
@@ -169,31 +168,6 @@ local function resolve_dir(ctx, args)
   return rex.fs.home_dir() or "/"
 end
 
--- Split a new pane next to the calling block. `options` is the flavor's own
--- options table (working_dir for the browser, cwd for a shell).
-local function split_pane(ctx, flavor, label, options)
-  local session_id = (ctx and ctx.session_id) or rex.session_id
-  local anchor = (ctx and ctx.block_id) or rex.block_id
-  local req = {
-    session_id = session_id,
-    direction = "horizontal",
-    side = "after",
-    ratio = 0.4,
-    focus = true,
-    layout = rex.layout.block{
-      flavor = flavor,
-      label = label,
-      options = options,
-    },
-  }
-  if anchor ~= nil and anchor ~= "" then req.anchor_id = anchor end
-  local r, err = rex.call("session.new_split", req)
-  if r == nil then error(tostring(err or "could not open a pane"), 0) end
-  local bid = r.block_id
-  if bid == nil and type(r.block_ids) == "table" then bid = r.block_ids[1] end
-  return bid
-end
-
 rex.action{
   name = "browser_open_pane",
   title = "File Browser: Open Here",
@@ -203,21 +177,24 @@ rex.action{
   args = { path = "string?", value = "string?" },
   run = function(ctx, args)
     local dir = resolve_dir(ctx, args)
-    local bid = split_pane(ctx, BROWSER, basename(dir), { working_dir = dir })
-    return { dir = dir, block_id = bid }
-  end,
-}
-
-rex.action{
-  name = "browser_open_terminal",
-  title = "File Browser: Open Terminal Here",
-  description = "Split a terminal pane in the current directory. Useful from a File Browser pane, which the native split does not start in the folder you are looking at.",
-  category = "Rex Browser",
-  keywords = "browser terminal shell here cwd directory path open pane split",
-  args = { path = "string?", value = "string?" },
-  run = function(ctx, args)
-    local dir = resolve_dir(ctx, args)
-    local bid = split_pane(ctx, SHELL, basename(dir), { cwd = dir })
+    local anchor = (ctx and ctx.block_id) or rex.block_id
+    local req = {
+      session_id = (ctx and ctx.session_id) or rex.session_id,
+      direction = "horizontal",
+      side = "after",
+      ratio = 0.4,
+      focus = true,
+      layout = rex.layout.block{
+        flavor = BROWSER,
+        label = basename(dir),
+        options = { working_dir = dir },
+      },
+    }
+    if anchor ~= nil and anchor ~= "" then req.anchor_id = anchor end
+    local r, err = rex.call("session.new_split", req)
+    if r == nil then error(tostring(err or "could not open a browser pane"), 0) end
+    local bid = r.block_id
+    if bid == nil and type(r.block_ids) == "table" then bid = r.block_ids[1] end
     return { dir = dir, block_id = bid }
   end,
 }

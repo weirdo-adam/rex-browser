@@ -46,7 +46,7 @@ if errs:
     print("errors:", errs, file=sys.stderr)
     sys.exit(1)
 names = sorted(a["name"] for a in d.get("actions", []) if a["name"].startswith("browser_"))
-want = ["browser_open_pane", "browser_open_terminal", "browser_reveal"]
+want = ["browser_open_pane", "browser_reveal"]
 missing = [w for w in want if w not in names]
 if missing:
     print("missing actions:", missing, file=sys.stderr)

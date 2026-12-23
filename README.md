@@ -1,16 +1,13 @@
 # rex-browser
 
-A small Rex plugin with three actions for the directory you are working in:
+A small Rex plugin with two actions for the directory you are working in:
 
 - **File Browser: Open Here** — split a File Browser pane on the current folder.
-- **File Browser: Open Terminal Here** — split a terminal pane in the current
-  folder (useful from a File Browser pane, which the native split does not
-  start in the folder you are looking at).
 - **File Browser: Reveal in Finder** — show the selected item (or the folder) in
   Finder.
 
-All three are thin wrappers over Rex's built-in capabilities: no binaries, one
-Lua file.
+Both are thin wrappers over Rex's built-in capabilities: no binaries, one Lua
+file.
 
 ## Install
 
@@ -31,27 +28,24 @@ curl -fsSL https://raw.githubusercontent.com/weirdo-adam/rex-browser/master/scri
 
 ## Use
 
-- Palette: `File Browser: Open Here`, `File Browser: Open Terminal Here`,
-  `File Browser: Reveal in Finder`
-- CLI: `rex do browser_open_pane`, `rex do browser_open_terminal`,
-  `rex do browser_reveal`, `rex do browser_open_terminal path=/tmp`
+- Palette: `File Browser: Open Here`, `File Browser: Reveal in Finder`
+- CLI: `rex do browser_open_pane`, `rex do browser_reveal`,
+  `rex do browser_reveal path=/tmp`
 
-### File Browser: Open Here / Open Terminal Here
+### File Browser: Open Here
 
-Both split a new pane next to the block the action ran in, showing the
-directory that block is working in:
+Splits a `com.superlogical.fs.browser` pane next to the block the action ran in,
+showing the directory that block is working in:
 
 1. `path=…` / `value=…` if given (a file means its folder; `~` and relative
    paths are expanded),
 2. for a terminal block: the foreground process cwd, then its shell's cwd, then
    the directory reported with OSC 7,
-3. for a file browser block: the folder of the selected entry,
+3. for a file browser block: the folder of the selected entry, or the folder the
+   browser is showing when the selection no longer exists,
 4. otherwise the home directory.
 
 If a path no longer exists it walks up to the nearest folder that does.
-
-They differ only in the pane they open: `com.superlogical.fs.browser` with
-`options.working_dir`, or `com.superlogical.terminal.shell` with `options.cwd`.
 
 ### File Browser: Reveal in Finder
 
@@ -76,7 +70,7 @@ that path is not on this disk.
 ```
 scripts/install.sh      # install (from a clone: uses plugin/rex_browser.lua)
 scripts/uninstall.sh    # remove module + init.lua block
-scripts/check.sh        # shell syntax + Lua loads with all actions registered
+scripts/check.sh        # shell syntax + Lua loads with both actions registered
 ```
 
 The module source lives in `plugin/rex_browser.lua` and is copied flat into the
