@@ -29,36 +29,40 @@ curl -fsSL https://raw.githubusercontent.com/weirdo-adam/rex-browser/master/scri
 ## Use
 
 - Palette: `File Browser: Open Here`, `File Browser: Reveal in Finder`
-- CLI: `rex do browser_open_pane`, `rex do browser_reveal`,
-  `rex do browser_reveal path=/tmp`
+- CLI: `rex do browser_open_pane`, `rex do browser_reveal`
+
+Both accept `path=…` (or `value=…`) to act on another file or folder:
+
+```sh
+rex do browser_open_pane path=/tmp
+rex do browser_reveal path=~/Developer
+```
+
+### Path resolution
+
+Both actions resolve their target the same way:
+
+1. `path=` / `value=` if given (`~` and relative paths are expanded).
+2. What the calling block reports:
+   - terminal block — foreground process cwd, then the shell's cwd, then the
+     directory reported with OSC 7,
+   - file browser block — the folder of the selected entry, or the folder the
+     browser is showing when the selection no longer exists.
+3. Otherwise the home directory.
+
+A path that no longer exists walks up to the nearest ancestor that does.
 
 ### File Browser: Open Here
 
-Splits a `com.superlogical.fs.browser` pane next to the block the action ran in,
-showing the directory that block is working in:
-
-1. `path=…` / `value=…` if given (a file means its folder; `~` and relative
-   paths are expanded),
-2. for a terminal block: the foreground process cwd, then its shell's cwd, then
-   the directory reported with OSC 7,
-3. for a file browser block: the folder of the selected entry, or the folder the
-   browser is showing when the selection no longer exists,
-4. otherwise the home directory.
-
-If a path no longer exists it walks up to the nearest folder that does.
+Splits a `com.superlogical.fs.browser` pane next to the calling block at the
+resolved folder. Returns `{dir, block_id}`.
 
 ### File Browser: Reveal in Finder
 
-Runs `open -R` on the path the block points at:
-
-1. `path=…` / `value=…` if given (file or folder),
-2. the exact entry selected in a file browser block (a file stays a file), or
-   the block's directory,
-3. otherwise the home directory.
-
-Missing paths walk up to the nearest entry that exists. It only works for paths
-on the local machine: a block that lives on a remote host is refused, since
-that path is not on this disk.
+Runs `open -R` on the resolved path; a selected file stays a file, so Finder
+reveals it without opening it. Returns `{path, revealed}`. It only works for
+paths on the local machine: a block that lives on a remote host is refused,
+since that path is not on this disk.
 
 ## Requirements
 

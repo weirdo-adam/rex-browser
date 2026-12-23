@@ -1,45 +1,46 @@
 # Design
 
-Two actions, each a direct call into a capability Rex already has. The plugin
-adds **finding the right path** and **putting the result where you are looking**
-— nothing else.
+Two actions, each a thin call into a capability Rex already has. The plugin adds
+path resolution and pane placement, nothing else.
 
-## Anchor: the calling block, not a global cwd
+## Anchor: the calling block
 
-Rex has no single "current directory": every terminal pane can be somewhere
-different, and a file browser pane has a folder plus a selection. So both
-actions resolve their path from `ctx.block_id`:
+Rex has no single "current directory": each terminal pane can be somewhere
+different, and a file browser pane has a folder plus a selection. Both actions
+resolve their path from `ctx.block_id`:
 
-| Block flavor | "Where am I" |
+| Block flavor | Where am I |
 | --- | --- |
 | `com.superlogical.terminal.*` | `process.foreground.cwd` → first `ancestors[].cwd` → OSC 7 `pwd` |
-| `com.superlogical.fs.browser` | the selected entry (if it still exists) → the browser's own OSC 7 `pwd` |
+| `com.superlogical.fs.browser` | selected entry (if it still exists) → the browser's OSC 7 `pwd` |
 | anything else | `rex.fs.home_dir()` |
 
-`path=` / `value=` overrides everything, expands `~/` and relative paths, and
-is validated. A path that no longer exists walks up to the nearest ancestor
-that does (`existing_path`, `resolve_dir`) — a stale shell cwd never errors.
+Resolution order, highest first:
 
-A file browser's `selected` list can be stale (the entry was moved or renamed
-while the browser stayed parked on the old folder). `browser_selection` only
-returns an item whose path still exists, otherwise `block_dir` falls back to the
-browser's own `pwd` (its OSC 7 report) — the folder actually on screen —
-instead of walking up from a dead path. `url_to_path` turns
-`file://host/path` into `/path`.
+1. `path=` / `value=` — `~/` and relative paths are expanded.
+2. The block's own data, as in the table above.
+3. `rex.fs.home_dir()`.
+
+A path that no longer exists walks up to the nearest ancestor that does (at most
+64 levels), so a stale shell cwd never errors. A browser's `selected` list can
+be stale — the entry was moved while the browser stayed on the old folder —
+so `browser_selection` only returns a path that still exists; otherwise
+`block_dir` falls back to the browser's `pwd`, the folder actually on screen.
+`url_to_path` turns OSC 7 `file://host/path` into `/path` (the host part is
+non-empty on macOS).
 
 Resolution reads block-native state (`block:call("process"|"pwd"|"selected")`)
-rather than running `pwd` locally, so the same code keeps working when a block
-lives on another host.
+rather than running `pwd` locally.
 
 ## Action 1: File Browser: Open Here
 
 `browser_open_pane` calls `session.new_split` with a `rex.layout.block` of
-flavor `com.superlogical.fs.browser`, anchored to the calling block:
-horizontal, after, ratio 0.4, focused, `options.working_dir = dir`.
+flavor `com.superlogical.fs.browser`, anchored to the calling block: horizontal,
+after, ratio 0.4, focused, `options.working_dir = dir`, label `basename(dir)`.
 
-Why `new_split` and not `session.open_items`: `open_items` opens a directory as
-`com.superlogical.viewer.file`. `new_split` is the only call that yields a
-placed file-browser pane with a working directory.
+`session.new_split` is used instead of `session.open_items` because `open_items`
+opens a directory as `com.superlogical.viewer.file`; `new_split` is the only
+call that yields a placed file-browser pane with a working directory.
 
 Returns `{dir, block_id}`; on failure `error(msg, 0)`.
 
@@ -50,40 +51,36 @@ Returns `{dir, block_id}`; on failure `error(msg, 0)`.
 - `target` is the selected entry exactly (a file stays a file), else the block's
   directory, else home; `path=` wins when given.
 - `open -R` reveals and selects in Finder without opening the file. It lives at
-  `/usr/bin/open`, so the short PATH a GUI-launched process sees is enough.
-- `rex.exec` runs on the **server host**, so a block from another host is
-  refused (`describe_block.host_id` vs `server.status.host_id`) rather than
-  revealing a same-named path on the wrong disk.
-- `rex.exec` returns `nil` for a missing program (macOS-only action, non-macOS
-  hosts) and `{ok=false, code, stderr}` for a failing `open`; both become
-  `error(msg, 0)`.
+  `/usr/bin/open`, which is on the minimal PATH a GUI-launched process sees.
+- `rex.exec` runs on the server host, so a block from another host is refused
+  (`describe_block.host_id` vs `server.status.host_id`) rather than revealing a
+  same-named path on the wrong disk.
+- `rex.exec` returns `nil` for a missing program (macOS-only action) and
+  `{ok=false, code, stderr}` for a failing `open`; both become `error(msg, 0)`.
 
 ## Deliberately not done
 
-- **No `Open Terminal Here`.** Rejected: Rex's native split already covers it,
-  and an extra action for the same job is clutter. (A File Browser pane does not
-  pass its folder to a native split — the new shell starts in the session
-  default — but that was judged too small a gap to carry an action for.)
-
-- **No prompts.** `rex.ui.pick` only works in an app-origin action body, not
-  from `rex do`. Keeping every action non-interactive means palette and CLI
-  behave the same, and no half-working fallback branch is needed.
-- **No in-palette browsing / copying / headless fs block.** Those were the
-  original larger design; a Rex-native pane already browses and drags files, so
-  a parallel palette UI adds surface without adding capability.
-- **No diff / PR / MR actions here.** They need a login shell for
-  `gh`/`glab` and belong on the block's host; if added, they should follow that
-  rule rather than assuming a local GUI PATH.
-- **No second module.** One file, copied flat into the Rex config dir.
+- **Open Terminal Here.** Rex's native split already covers opening a terminal.
+  (A File Browser pane does not pass its folder to a native split, so a new
+  shell starts in the session default, but that gap is too small to justify an
+  action.)
+- **Git diff / PR / MR actions.** They are a different domain, need external CLIs
+  and logins, and would force a non-`File Browser:` title on a plugin whose
+  actions all describe one directory. A separate plugin if ever needed.
+- **Prompts.** `rex.ui.pick` only works in an app-origin action body, not from
+  `rex do`. Keeping every action non-interactive makes palette and CLI behave
+  identically, with no fallback branch.
+- **In-palette browsing, copying, a headless fs block.** The original larger
+  design. A Rex-native pane already browses and drags files; a parallel palette
+  UI adds surface without adding capability.
+- **A second module.** One file, copied flat into the Rex config dir.
 
 ## Verified Rex behaviour this relies on
 
 - `rex.session.describe_block{block_id}` → `{block={flavor, host_id, …}, api={…}}`;
-  the plain `rex.call("session.describe_block", …)` form returns `{}`.
+  the `rex.call("session.describe_block", …)` form returns `{}`.
 - `block:call("process", {})` → `{foreground={cwd=…}, ancestors={{cwd=…}, …}}`.
-- `block:call("pwd", {})` → `{pwd="file://<host>/<path>"}` or `{}`; the host part
-  is not empty on macOS (e.g. `file://MacBook-Pro.local/tmp`), so strip it
-  rather than only the `file://` prefix.
+- `block:call("pwd", {})` → `{pwd="file://<host>/<path>"}` or `{}`.
 - `block:call("selected", {})` → `{items={{kind, name, path, …}}}`.
 - `session.new_split` accepts `layout = rex.layout.block{...}` and returns
   `{block_id, split_ids}` (or `block_ids`).

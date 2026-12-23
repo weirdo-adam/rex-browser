@@ -1,51 +1,41 @@
 # Troubleshooting
 
+Path resolution is described in `design.md`; this file is symptom-first.
+
 ## The actions are missing from the palette
 
-1. Is the module in the config dir? `ls ~/.config/rex/rex_browser.lua`.
-2. Does `init.lua` pull it in?
+1. Is the module in the config dir? `ls ~/.config/rex/rex_browser.lua`
+2. Does `init.lua` pull it in? `grep -A2 '^-- rex-browser' ~/.config/rex/init.lua`
+   should show the opening marker, `require("rex_browser")`, the closing marker.
+3. `rex config check --json` — `errors` must be `null`. A Lua syntax error names
+   the file and line.
+4. `rex config reload`, then list them:
 
    ```sh
-   grep -A2 '^-- rex-browser' ~/.config/rex/init.lua
-   ```
-
-   Expected: the opening marker, `require("rex_browser")`, the closing marker.
-3. Load check: `rex config check --json` — `errors` must be `null`. If it
-   reports a Lua syntax error, the message names the file and line.
-4. Reload and re-list:
-
-   ```sh
-   rex config reload
-   rex actions --json | python3 -c \
-     'import json,sys; print([a["name"] for a in json.load(sys.stdin)["actions"] if a["name"].startswith("browser_")])'
+   rex actions --json | python3 -c 'import json,sys; print([a["name"] for a in json.load(sys.stdin)["actions"] if a["name"].startswith("browser_")])'
    ```
 
 If `rex config reload` fails, the module file is already in place; fix the Lua
 and reload again.
 
-## `rex do browser_open_pane` says `os.execute` / unexpected result
+## An action behaves like an older version
 
-You edited a different copy than the one Rex loads. Rex reads
-`~/.config/rex/rex_browser.lua`; the repo keeps the source in
-`plugin/rex_browser.lua`. Run `scripts/install.sh` (or copy the file) and reload.
+Rex reads `~/.config/rex/rex_browser.lua`, the repo keeps the source in
+`plugin/rex_browser.lua`. Copy or run `scripts/install.sh`, then
+`rex config reload` — the server keeps the old module until reload. Confirm the
+two files match with `cmp`.
 
 ## Open Here opens the wrong folder
 
-The action anchors to the block that triggered it:
+The action anchors to the block that triggered it.
 
-- From a terminal block it uses the **foreground process** cwd first, then the
-  shell's cwd. An editor or `less` open in that pane can report a different
-  cwd than the prompt you see.
-- From a file browser block it uses the **selected entry**: a selected folder
-  opens that folder, a selected file opens its parent. If the selection no
-  longer exists, it falls back to the folder the browser is showing (its `pwd`).
-- Pass `path=` to bypass resolution entirely:
+- From a terminal block, the **foreground process** cwd wins over the shell's, so
+  an editor or `less` in that pane can report a different directory than the
+  prompt shows.
+- From a file browser block, a selected file opens its parent folder.
+- `path=` bypasses resolution entirely: `rex do browser_open_pane path=/tmp --json`.
 
-  ```sh
-  rex do browser_open_pane path=/tmp --json
-  ```
-
-To see what the block reports:
+To see what the current block reports:
 
 ```sh
 rex do -e '
@@ -55,39 +45,30 @@ return { fg = p.foreground and p.foreground.cwd,
 ' --json
 ```
 
-## Reveal in Finder does nothing / errors
+## Reveal in Finder errors
 
-- **`os.execute` / command not found**: non-macOS host, or a PATH without
-  `/usr/bin` (the action runs `open` directly at `/usr/bin/open`; this error
-  only appears on Linux).
-- **"this block runs on another host"**: the block's host differs from the
-  server host, and `open -R` can only reveal a local path. Run it from a block
-  on this machine, or pass a local `path=`.
-- **"The file … does not exist"**: the target vanished between resolution and
-  the call. The action normally walks up to the nearest existing ancestor; pass
-  an existing `path=` to confirm.
+- **"could not run `open` … needs macOS"** — `rex.exec` returned `nil`, so the
+  program could not start. Reveal in Finder is macOS-only.
+- **"this block runs on another host"** — the block's host differs from the
+  server host, and `open -R` can only reveal local paths. Run it from a block on
+  this machine, or pass a local `path=`.
+- **Any other message** — it is `open`'s own stderr, passed through verbatim.
+  The usual cause is a target that vanished between resolution and the call;
+  re-run with an explicit existing `path=` to confirm.
 
-## Path resolution detail
+## The palette action works but the CLI does not
 
-`path=`/`value=` wins; then the block's selection/directory; then the home
-directory. A file browser's selection is only used when that path still exists;
-otherwise the browser's own `pwd` (`file://host/path`) is used. Missing leaves
-walk up to the nearest existing ancestor (up to 64 levels). Relative paths
-resolve against `rex.fs.home_dir()`.
+The two are separate origins, and `rex.ui.pick`/`rex.ui.input` only work from the
+first. This plugin uses no prompts, so both should return the same shape:
+`{dir, block_id}` for Open Here, `{path, revealed}` for Reveal. If they differ,
+the installed module is stale — reload.
 
 ## Install / uninstall
 
-- Idempotent: running `scripts/install.sh` twice replaces the module and says
-  `init.lua already requires rex_browser` the second time.
-- `scripts/uninstall.sh` removes `rex_browser.lua` and the whole marked block,
-  leaving other `require` lines alone; running it again prints
+- `scripts/install.sh` is idempotent: a second run replaces the module and prints
+  `init.lua already requires rex_browser`.
+- `scripts/uninstall.sh` removes `rex_browser.lua` and the marked block, leaving
+  other `require` lines alone. On an already-clean config it prints
   `nothing to uninstall` and exits 0.
-- `REX_BROWSER_SKIP_RELOAD=1` skips `rex config reload` (useful in tests).
-- `REX_CONFIG_DIR=/some/dir` targets another config directory.
-
-## The palette action works but the CLI returns nothing
-
-The two are separate origins. Prompts (`rex.ui.pick`, `rex.ui.input`) only work
-from the palette/key path; this plugin uses none, so both origins should return
-the same shape: `{dir, block_id}` for Open Here, `{path, revealed}` for Reveal.
-If they differ, you are looking at a stale module — reload.
+- `REX_BROWSER_SKIP_RELOAD=1` skips `rex config reload`;
+  `REX_CONFIG_DIR=/some/dir` targets another config directory.

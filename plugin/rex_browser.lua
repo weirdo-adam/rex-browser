@@ -1,12 +1,15 @@
--- Rex Browser: quickly open a File Browser pane for the current directory.
+-- Rex Browser: open a File Browser pane, or reveal in Finder, for the directory
+-- the calling block is working in.
 --
--- Uses the official file browser flavor (com.superlogical.fs.browser), split
--- next to the block the action ran in. The directory comes from what the
--- calling block already knows: a terminal's foreground process cwd, then its
--- shell's cwd, then the directory the program reported with OSC 7; a file
--- browser's selected entry. `path=` overrides all of it.
+-- Path resolution (see docs/design.md): `path=`/`value=` wins, else what the
+-- block reports (a terminal's cwd, a browser's selected entry or folder), else
+-- the home directory. Missing paths walk up to the nearest ancestor that exists.
 
 local BROWSER = "com.superlogical.fs.browser"
+
+local function home()
+  return rex.fs.home_dir() or "/"
+end
 
 local function trim(s)
   return (tostring(s or "")):gsub("^%s+", ""):gsub("%s+$", "")
@@ -24,11 +27,11 @@ local function dirname(path)
   return (d == nil or d == "") and "/" or d
 end
 
-local function expand(path, base)
-  if path == "~" then return rex.fs.home_dir() end
-  if path:sub(1, 2) == "~/" then return rex.fs.home_dir() .. "/" .. path:sub(3) end
+local function expand(path)
+  if path == "~" then return home() end
+  if path:sub(1, 2) == "~/" then return home() .. "/" .. path:sub(3) end
   if path:sub(1, 1) == "/" then return path end
-  return (base or rex.fs.home_dir() or "/") .. "/" .. path
+  return home() .. "/" .. path
 end
 
 local function is_dir(path)
@@ -36,25 +39,28 @@ local function is_dir(path)
   return st ~= nil and st.kind == "directory", st
 end
 
-local function flavor_of(block_id)
+-- `file://host/path` (OSC 7) -> `/path`. The host part is non-empty on macOS.
+local function url_to_path(u)
+  if type(u) ~= "string" or u == "" then return nil end
+  if u:sub(1, 7) == "file://" then return (u:gsub("^file://[^/]*", "")) end
+  return u
+end
+
+local function describe(block_id)
   if block_id == nil or block_id == "" then return nil end
   local ok, d = pcall(rex.session.describe_block, { block_id = block_id })
-  if ok and type(d) == "table" and d.block then return d.block.flavor end
+  if ok and type(d) == "table" and d.block then return d.block end
   return nil
 end
 
--- Convert an OSC 7 style file:// URL (file://host/path, file:///path) into a path.
-local function url_to_path(u)
-  if type(u) ~= "string" or u == "" then return nil end
-  local rest = u:match("^file://(.*)$")
-  if rest == nil then return u end
-  if rest:sub(1, 1) ~= "/" then rest = rest:match("^[^/]*(/.*)$") or "/" end
-  return rest
+local function flavor_of(block_id)
+  local block = describe(block_id)
+  return block and block.flavor or nil
 end
 
 -- The first entry selected in a file browser block, if it still exists.
--- A stale selection (the file was moved or renamed) is ignored, so callers fall
--- back to the directory the browser is actually showing.
+-- A stale selection (the entry was moved or renamed) is ignored, so callers
+-- fall back to the directory the browser is showing.
 local function browser_selection(block_id)
   if flavor_of(block_id) ~= BROWSER then return nil end
   local ok, sel = pcall(function() return rex.block(block_id):call("selected", {}) end)
@@ -63,8 +69,8 @@ local function browser_selection(block_id)
   return nil
 end
 
--- The directory a file browser block is showing, from its OSC 7 pwd.
-local function browser_pwd(block_id)
+-- The block's OSC 7 working directory, when the program reports one.
+local function block_pwd(block_id)
   local ok, r = pcall(function() return rex.block(block_id):call("pwd", {}) end)
   if ok and type(r) == "table" then return url_to_path(r.pwd) end
   return nil
@@ -84,88 +90,83 @@ local function block_dir(block_id)
         if a.cwd and a.cwd ~= "" then return a.cwd end
       end
     end
-    local okp, r = pcall(function() return rex.block(block_id):call("pwd", {}) end)
-    if okp and type(r) == "table" then return url_to_path(r.pwd) end
+    return block_pwd(block_id)
   elseif flavor == BROWSER then
     local item = browser_selection(block_id)
     if item ~= nil then
       if item.kind == "directory" or is_dir(item.path) then return item.path end
       return dirname(item.path)
     end
-    return browser_pwd(block_id)
+    return block_pwd(block_id)
   end
   return nil
 end
 
--- The path the block points at: a terminal's directory, or the exact entry
--- selected in a file browser (file included).
+-- The exact path the block points at: a browser's selected entry (file
+-- included), else its or a terminal's directory.
 local function block_target(block_id)
   local item = browser_selection(block_id)
   if item ~= nil then return item.path end
   return block_dir(block_id)
 end
 
--- Nearest path that exists, walking up to the parent when the leaf is gone.
-local function existing_path(path)
+-- First path at or above `path` for which `check` is true.
+local function walk_up(path, check)
   local cur = path
   for _ = 1, 64 do
     if cur == nil or cur == "" then break end
-    if rex.fs.exists(cur) then return cur end
+    if check(cur) then return cur end
     if cur == "/" then break end
     cur = dirname(cur)
   end
   return nil
 end
 
+local function existing_path(path)
+  return walk_up(path, rex.fs.exists)
+end
+
+local function existing_dir(path)
+  return walk_up(path, is_dir)
+end
+
 -- The path an action should act on: `path=`/`value=` if given (file or folder),
 -- else the block's selected entry or directory, else home.
 local function resolve_target(ctx, args)
-  local block_id = (ctx and ctx.block_id) or rex.block_id
   local raw = trim(args and (args.path or args.value) or "")
   if raw ~= "" then
-    return existing_path(expand(raw, rex.fs.home_dir())) or (rex.fs.home_dir() or "/")
+    return existing_path(expand(raw)) or home()
   end
-  local target = block_target(block_id)
+  local target = block_target((ctx and ctx.block_id) or rex.block_id)
   if target ~= nil then
     local found = existing_path(target)
     if found ~= nil then return found end
   end
-  return rex.fs.home_dir() or "/"
-end
-
--- The host the action runs on; rex.exec runs on this host, so revealing a path
--- of a block that lives on another host would point at the wrong disk.
-local function local_host_matches(block_id)
-  if block_id == nil or block_id == "" then return true end
-  local ok, d = pcall(rex.session.describe_block, { block_id = block_id })
-  if not ok or type(d) ~= "table" or not d.block then return true end
-  local host = d.block.host_id
-  if host == nil or host == "" then return true end
-  local ok2, st = pcall(rex.call, "server.status")
-  if not ok2 or type(st) ~= "table" or st.host_id == nil then return true end
-  return host == st.host_id
+  return home()
 end
 
 -- The directory to show: `path=` if given (a file means its folder), else what
--- the block knows, else the home directory. Walk up to a folder that exists.
+-- the block knows, else home. Walk up to a folder that exists.
 local function resolve_dir(ctx, args)
-  local block_id = (ctx and ctx.block_id) or rex.block_id
   local raw = trim(args and (args.path or args.value) or "")
   if raw ~= "" then
-    raw = expand(raw, rex.fs.home_dir())
-    local dir, st = is_dir(raw)
-    if st ~= nil and not dir then raw = dirname(raw) end
+    raw = expand(raw)
+    if rex.fs.stat(raw) ~= nil and not is_dir(raw) then raw = dirname(raw) end
+  else
+    raw = block_dir((ctx and ctx.block_id) or rex.block_id)
   end
-  if raw == "" or raw == nil then raw = block_dir(block_id) end
-  if raw == nil then raw = rex.fs.home_dir() end
-  local cur = raw
-  for _ = 1, 64 do
-    if cur == nil or cur == "" then break end
-    if is_dir(cur) then return cur end
-    if cur == "/" then break end
-    cur = dirname(cur)
-  end
-  return rex.fs.home_dir() or "/"
+  return existing_dir(raw) or home()
+end
+
+-- rex.exec runs on this host, so revealing a path of a block that lives on
+-- another host would point at the wrong disk.
+local function local_host_matches(block_id)
+  local block = describe(block_id)
+  local host = block and block.host_id
+  if host == nil or host == "" then return true end
+  local ok, st = pcall(rex.call, "server.status")
+  if not ok or type(st) ~= "table" or st.host_id == nil then return true end
+  return host == st.host_id
 end
 
 rex.action{
