@@ -1,6 +1,6 @@
 # Design
 
-Two actions, each a direct call into a capability Rex already has. The plugin
+Three actions, each a direct call into a capability Rex already has. The plugin
 adds **finding the right path** and **putting the result where you are looking**
 — nothing else.
 
@@ -24,19 +24,31 @@ Resolution reads block-native state (`block:call("process"|"pwd"|"selected")`)
 rather than running `pwd` locally, so the same code keeps working when a block
 lives on another host.
 
-## Action 1: File Browser: Open Here
+## Action 1 and 2: File Browser: Open Here / Open Terminal Here
 
-`browser_open_pane` calls `session.new_split` with a `rex.layout.block` of
-flavor `com.superlogical.fs.browser`, anchored to the calling block:
-horizontal, after, ratio 0.4, focused, `options.working_dir = dir`.
+Both call `session.new_split` with a `rex.layout.block` anchored to the calling
+block: horizontal, after, ratio 0.4, focused. Only the flavor and its option
+differ — `split_pane(ctx, flavor, label, options)` does the work:
+
+| Action | Flavor | Option |
+| --- | --- | --- |
+| `browser_open_pane` | `com.superlogical.fs.browser` | `working_dir = dir` |
+| `browser_open_terminal` | `com.superlogical.terminal.shell` | `cwd = dir` |
 
 Why `new_split` and not `session.open_items`: `open_items` opens a directory as
 `com.superlogical.viewer.file`. `new_split` is the only call that yields a
 placed file-browser pane with a working directory.
 
-Returns `{dir, block_id}`; on failure `error(msg, 0)`.
+Why a terminal action at all: the native split (`pane.split`) inherits the
+focused **terminal's** cwd, but from a File Browser pane it starts in the
+session default (verified: browser showing `/tmp`, native split →
+`/Users/<user>`). Passing `options.cwd` makes the new shell start where the
+browser is looking (verified: `foreground.cwd == /private/tmp`, zsh). From a
+terminal block the action degrades to a plain split, which is harmless.
 
-## Action 2: File Browser: Reveal in Finder
+Both return `{dir, block_id}`; on failure `error(msg, 0)`.
+
+## Action 3: File Browser: Reveal in Finder
 
 `browser_reveal` runs `rex.exec{ "open", "-R", target }`.
 
@@ -72,7 +84,8 @@ Returns `{dir, block_id}`; on failure `error(msg, 0)`.
 - `block:call("pwd", {})` → `{pwd="file://…"}` or `{}` (program may not report).
 - `block:call("selected", {})` → `{items={{kind, name, path, …}}}`.
 - `session.new_split` accepts `layout = rex.layout.block{...}` and returns
-  `{block_id, split_id}` (or `block_ids`).
+  `{block_id, split_ids}` (or `block_ids`).
+- Shell flavor options key for the start directory is `cwd` (not `working_dir`).
 - `rex.exec{argv…}` → `{ok, code, stdout, stderr}`; `nil` if not executable.
 - `os.execute` is disabled in Rex Lua (`rex.exec` is the replacement).
 - `package.path` is empty inside actions; `require` resolves from the config dir.

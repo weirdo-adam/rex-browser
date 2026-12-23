@@ -84,5 +84,6 @@ else
   say "note: rex is not on PATH; run 'rex config reload' when it is"
 fi
 
-say "done. In the Rex command palette: \"File Browser: Open Here\" and \"File Browser: Reveal in Finder\""
-say "      (or: rex do browser_open_pane, rex do browser_reveal)"
+say "done. In the Rex command palette: \"File Browser: Open Here\","
+say "      \"File Browser: Open Terminal Here\", \"File Browser: Reveal in Finder\""
+say "      (or: rex do browser_open_pane, rex do browser_open_terminal, rex do browser_reveal)"
