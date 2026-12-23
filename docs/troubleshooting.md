@@ -6,7 +6,9 @@ Path resolution is described in `design.md`; this file is symptom-first.
 
 1. Is the module in the config dir? `ls ~/.config/rex/rex_browser.lua`
 2. Does `init.lua` pull it in? `grep -A2 '^-- rex-browser' ~/.config/rex/init.lua`
-   should show the opening marker, `require("rex_browser")`, the closing marker.
+   should show the opening marker, `require("rex_browser")` and the closing
+   marker. If the opening marker is stale, `scripts/install.sh` rewrites it in
+   place.
 3. `rex config check --json` — `errors` must be `null`. A Lua syntax error names
    the file and line.
 4. `rex config reload`, then list them:

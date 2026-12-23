@@ -22,7 +22,7 @@ say() { printf '%s\n' "rex-browser: $*" >&2; }
 die() { say "$*"; exit 1; }
 
 CONFIG_DIR="${REX_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/rex}"
-MARK_START='-- rex-browser: file browser actions (managed by `rex-browser install`)'
+MARK_START='-- rex-browser: file browser actions (managed by scripts/install.sh)'
 MARK_END='-- /rex-browser'
 MODULE_NAME='rex_browser'
 
@@ -55,6 +55,12 @@ say "installed $DEST"
 INIT="$CONFIG_DIR/init.lua"
 if [ -f "$INIT" ] && grep -q "require([\"']$MODULE_NAME[\"'])" "$INIT"; then
   say "init.lua already requires $MODULE_NAME"
+  # Keep the opening marker in step with this script's wording.
+  if grep -q '^-- rex-browser:' "$INIT" && ! grep -Fqx -e "$MARK_START" "$INIT"; then
+    awk -v mark="$MARK_START" '/^-- rex-browser:/ { print mark; next } { print }' "$INIT" > "$INIT.tmp"
+    mv "$INIT.tmp" "$INIT"
+    say "updated the rex-browser marker in $INIT"
+  fi
 else
   if [ -f "$INIT" ] && [ -s "$INIT" ] && [ "$(tail -c 1 "$INIT" | wc -l | tr -d ' ')" = "0" ]; then
     printf '\n' >> "$INIT"

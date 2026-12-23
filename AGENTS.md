@@ -37,7 +37,10 @@ outside the Rex Lua API — no second module, no bundled library, no binary.
 - `package.path` inside a Rex action is empty, so there is nothing to extend.
 - `init.lua` markers are `-- rex-browser: …` and `-- /rex-browser`. install
   writes them, uninstall removes everything from a line matching `^-- rex-browser`
-  to the closing marker, and must leave hand-written lines untouched.
+  to the closing marker, and must leave hand-written lines untouched. The opening
+  marker text lives in `MARK_START`; on an existing install, install rewrites
+  just that line when it differs, so changing the wording reaches old configs
+  without duplicating the `require`.
 - Install is idempotent (second run replaces the module, no duplicate `require`);
   uninstall is safe on a clean config (`nothing to uninstall`, exit 0).
 
