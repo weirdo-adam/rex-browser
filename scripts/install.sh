@@ -22,7 +22,7 @@ say() { printf '%s\n' "rex-browser: $*" >&2; }
 die() { say "$*"; exit 1; }
 
 CONFIG_DIR="${REX_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/rex}"
-MARK_START='-- rex-browser: file browser actions (managed by scripts/install.sh)'
+MARK_START='-- rex-browser: file browser actions (managed block)'
 MARK_END='-- /rex-browser'
 MODULE_NAME='rex_browser'
 
