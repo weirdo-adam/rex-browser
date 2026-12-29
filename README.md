@@ -66,7 +66,11 @@ since that path is not on this disk.
 
 ## Requirements
 
-- Rex 1.1.0 or newer (uses `session.new_split` with `rex.layout.block`).
+- Rex 1.0.x for Reveal in Finder; File Browser: Open Here needs the
+  `com.superlogical.fs.browser` flavor, which Rex 1.1.0 and newer provide.
+  On 1.0.x the action reports that the server has no File Browser block.
+- The plugin uses `rex.fs` when present and falls back to `rex.exec` with
+  `test` and `$HOME` on 1.0.x.
 - Reveal in Finder needs macOS (`open -R`).
 
 ## Development

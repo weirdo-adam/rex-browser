@@ -13,13 +13,31 @@ resolve their path from `ctx.block_id`:
 | --- | --- |
 | `com.superlogical.terminal.*` | `process.foreground.cwd` → first `ancestors[].cwd` → OSC 7 `pwd` |
 | `com.superlogical.fs.browser` | selected entry (if it still exists) → the browser's OSC 7 `pwd` |
-| anything else | `rex.fs.home_dir()` |
+| anything else | the home directory |
 
 Resolution order, highest first:
 
 1. `path=` / `value=` — `~/` and relative paths are expanded.
 2. The block's own data, as in the table above.
-3. `rex.fs.home_dir()`.
+3. The home directory.
+
+## Rex version tolerance
+
+The plugin runs on both Rex 1.0.x (API revision 31) and the 1.1.0 line:
+
+- **`rex.fs` is optional.** When the global is missing (1.0.x) `home()` falls
+  back to `$HOME`, and `exists`/`stat` fall back to `rex.exec{ "test", "-e"|"-d",
+  path }` (`/bin/test` if `test` is not on PATH).
+- **Block calls do not use `rex.block(id)`.** On 1.0.x `rex.block` is a table
+  with only `call(creator, method, args)`; on newer servers it is a callable
+  handle. `block_method` takes the creator from
+  `describe_block.flavor` and uses `rex.block.call`, falling back to
+  `rex.call("block.method", {session_id, block_id, method, args})`.
+- **The File Browser flavor is checked first.** `browser_open_pane` reads
+  `block_creator.list` and raises a clear message when
+  `com.superlogical.fs.browser` is absent (Rex 1.0.x), instead of sending a
+  split the server rejects with `block flavor not found`. If the list cannot
+  be read it proceeds and lets the server answer.
 
 A path that no longer exists walks up to the nearest ancestor that does (at most
 64 levels), so a stale shell cwd never errors. A browser's `selected` list can
@@ -79,6 +97,13 @@ Returns `{dir, block_id}`; on failure `error(msg, 0)`.
 
 - `rex.session.describe_block{block_id}` → `{block={flavor, host_id, …}, api={…}}`;
   the `rex.call("session.describe_block", …)` form returns `{}`.
+- `rex.block` is callable on 1.1.0+ and a table with `call` on 1.0.x;
+  `rex.block.call(creator, method, args)` only reaches a block of that creator's
+  flavors.
+- `rex.fs` does not exist on Rex 1.0.x (API revision 31); `rex.exec{ "test", … }`
+  does, and is the fallback for `exists`/`stat`.
+- `block_creator.list` returns `{creators=[{name, flavors=[{flavor, …}]}]}`;
+  `com.superlogical.fs.browser` is absent on 1.0.x.
 - `block:call("process", {})` → `{foreground={cwd=…}, ancestors={{cwd=…}, …}}`.
 - `block:call("pwd", {})` → `{pwd="file://<host>/<path>"}` or `{}`.
 - `block:call("selected", {})` → `{items={{kind, name, path, …}}}`.

@@ -57,9 +57,17 @@ outside the Rex Lua API — no second module, no bundled library, no binary.
   `process.foreground.cwd` → `ancestors[].cwd` → OSC 7 `pwd` → browser
   `selected` (only if the path still exists) → browser `pwd` → home. This is
   what makes an action land on the right folder when several shells are open.
-- **Always validate and walk up.** `rex.fs.stat`/`exists` return `nil`/`false`
+- **Always validate and walk up.** `rex.fs.stat`/`exists` (or the
+  `rex.exec{ "test", "-e"|"-d" }` fallback on Rex 1.0.x) return `nil`/`false`
   for missing paths; `existing_path`/`resolve_dir` walk up to the nearest
   existing ancestor.
+- **Never call `rex.block(id)`.** On Rex 1.0.x `rex.block` is a table with only
+  `call(creator, method, args)`; on 1.1.0+ it is a callable handle. Use the
+  plugin's `block_method(block_id, method, args)` helper, which takes the
+  creator from `describe_block.flavor` and falls back to `block.method`.
+- **Check the server before splitting.** `browser_open_pane` reads
+  `block_creator.list` and raises a clear message when
+  `com.superlogical.fs.browser` is missing (Rex 1.0.x, API revision 31).
 - **Reveal in Finder is macOS- and local-only.** It runs `open -R` through
   `rex.exec` on the server host. Compare `describe_block.host_id` with
   `server.status.host_id` and refuse remote blocks.
@@ -90,8 +98,14 @@ outside the Rex Lua API — no second module, no bundled library, no binary.
 - `rex.session.describe_block{block_id}` → `{block={flavor, host_id, …}, api=…}`;
   `rex.call("session.describe_block", …)` returns `{}` — use the `rex.session`
   form (`flavor_of` does).
-- Terminal blocks: `block:call("process", {})` gives `foreground.cwd` and
-  `ancestors[].cwd`; `block:call("pwd", {})` may report `{}` or a `file://` URL.
+- `rex.block` is a table with only `call(creator, method, args)` on 1.0.x
+  (`rex.block(id)` raises "attempt to call a non-function object"); a callable
+  handle on 1.1.0+. `rex.fs` does not exist on 1.0.x.
+- `block_creator.list` → `{creators=[{name, flavors=[{flavor, …}]}]}`;
+  `com.superlogical.fs.browser` is absent on 1.0.x, present on 1.1.0+.
+- Terminal blocks: `block.call(creator, "process", {})` gives
+  `foreground.cwd` and `ancestors[].cwd`; `pwd` may report `{}` or a `file://`
+  URL.
 - Browser blocks: `block:call("selected", {})` gives `{items={{kind, name, path,
   size, mime, modified_at}}}`; `block:call("pwd", {})` can be `{}` until the
   program reports a directory, otherwise `file://<host>/<path>` (host part

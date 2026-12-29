@@ -41,11 +41,21 @@ To see what the current block reports:
 
 ```sh
 rex do -e '
-local p = rex.block(rex.block_id):call("process", {})
+local d = rex.session.describe_block{ block_id = rex.block_id }
+local creator = d.block.flavor:match("^(.*)%.[^.]*$")
+local p = rex.block.call(creator, "process", {})
 return { fg = p.foreground and p.foreground.cwd,
          anc = (function() local t={} for _,a in ipairs(p.ancestors or {}) do t[#t+1]=a.cwd end return t end)() }
 ' --json
 ```
+
+## Open Here says the server has no File Browser block
+
+Rex 1.0.x (API revision 31) ships only the headless `com.superlogical.fs.fs`
+flavor. The browser pane, `com.superlogical.fs.browser`, arrives with Rex
+1.1.0. The plugin checks `block_creator.list` and raises a message instead of
+sending a split the server would reject. Update the Rex server to 1.1.0 or
+newer; `browser_reveal` works on 1.0.x.
 
 ## Reveal in Finder errors
 
